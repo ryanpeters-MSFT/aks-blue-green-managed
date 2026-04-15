@@ -1,4 +1,4 @@
-# AKS Blue-Green Node Pool Upgrade
+# AKS Managed Blue-Green Node Pool Upgrade
 
 This repo is a small PowerShell-based example of the AKS blue-green node pool upgrade flow described in the Microsoft Learn article below:
 
