@@ -2,7 +2,7 @@ $group      = "rg-aks-bluegreen"
 $location   = "eastus2"
 $cluster    = "aksbluegreen"
 $nodePool   = "userpool"
-$k8sVersion = "1.32"
+$k8sVersion = "1.33"
 
 # install / update the aks-preview extension
 az extension add -n aks-preview
@@ -28,10 +28,10 @@ az aks nodepool add `
     --kubernetes-version $k8sVersion `
     --node-count 4 `
     --upgrade-strategy bluegreen `
-    --drain-timeout-bg 10 `
-    --batch-soak-duration 5 `
+    --drain-timeout-bg 5 `
+    --batch-soak-duration 2 `
     --drain-batch-size 50% `
-    --final-soak-duration 30
+    --final-soak-duration 5
 
 # fetch credentials
 az aks get-credentials -g $group -n $cluster --overwrite-existing

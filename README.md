@@ -76,13 +76,13 @@ az aks get-upgrades `
 
 ## 4. Upgrade the control plane first
 
-Replace `1.33` with a version returned by `az aks get-upgrades`.
+Replace `1.34` with a version returned by `az aks get-upgrades`.
 
 ```powershell
 az aks upgrade `
     --resource-group rg-aks-bluegreen `
     --name aksbluegreen `
-    --kubernetes-version 1.33 `
+    --kubernetes-version 1.34 `
     --control-plane-only `
     --yes
 ```
@@ -116,14 +116,14 @@ az aks nodepool get-upgrades `
 
 ## 6. Start a blue-green upgrade for the pool
 
-Replace `1.33` with a version returned by `az aks nodepool get-upgrades`.
+Replace `1.34` with a version returned by `az aks nodepool get-upgrades`.
 
 ```powershell
 az aks nodepool upgrade `
     --resource-group rg-aks-bluegreen `
     --cluster-name aksbluegreen `
     --nodepool-name userpool `
-    --kubernetes-version 1.33 `
+    --kubernetes-version 1.34 `
     --yes
 ```
 
