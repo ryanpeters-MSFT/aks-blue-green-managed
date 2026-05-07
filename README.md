@@ -1,25 +1,22 @@
 # AKS Managed Blue-Green Node Pool Upgrade
 
-This repo is a small PowerShell-based example of the AKS blue-green node pool upgrade flow described in the Microsoft Learn article below:
+This repo is a small PowerShell-based example of the current AKS blue-green node pool upgrade flow. It provisions a cluster, adds a user node pool that uses the `BlueGreen` upgrade strategy, and includes a sample workload you can use to watch pods move from the blue pool to the green pool during an upgrade.
 
-- https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade
+The repo contains:
 
-The repo currently contains one bootstrap script, [setup.ps1](c:/Users/ryanpeters/Documents/Git/aks-blue-green-managed/setup.ps1), which creates:
+- `setup.ps1` to create the resource group, AKS cluster, and blue-green-enabled user pool
+- `workload.yaml` to deploy an nginx workload pinned to the `userpool` node pool
 
-- A resource group
-- An AKS cluster
-- A user node pool configured with the `BlueGreen` upgrade strategy
+Blue-green node pool upgrades are still a preview capability. Current Microsoft Learn guidance calls out the following before you use them:
 
-Blue-green upgrades are still a preview feature. You should expect temporary double capacity during the upgrade window, and you need the `aks-preview` Azure CLI extension installed.
+- Expect temporary double capacity and corresponding cost during the upgrade window.
+- Make sure your subscription has enough quota and that the region has enough available capacity.
+- Install and update the `aks-preview` Azure CLI extension.
+- Use Azure CLI `2.64.0` or later.
+- The feature requires AKS preview API version `2025-08-02-preview` or later. In this sample, that is handled by using a current Azure CLI with the current `aks-preview` extension.
+- Cluster autoscaler is recommended, but not required.
 
-## Prerequisites
-
-- Azure CLI 2.64.0 or later
-- The `aks-preview` extension installed and updated
-- Enough Azure quota for the node pool to temporarily double during the upgrade
-- `kubectl` installed if you want to validate workload placement during the soak period
-
-Install the preview extension:
+Install or update the preview extension:
 
 ```powershell
 az extension add --name aks-preview
@@ -28,23 +25,30 @@ az extension update --name aks-preview
 
 ## 1. Create the sample cluster and node pool
 
-Run the existing setup script:
+Run the bootstrap script:
 
 ```powershell
 .\setup.ps1
 ```
 
-That script creates a user pool named `userpool` with these blue-green settings:
+The current script creates:
+
+- Resource group `rg-aks-bluegreen`
+- AKS cluster `aksbluegreen`
+- User node pool `userpool`
+- Kubernetes version `1.33` for the cluster and user pool
+
+The user pool is created with these blue-green settings from `setup.ps1`:
 
 - `--upgrade-strategy bluegreen`
-- `--drain-timeout-bg 10`
-- `--batch-soak-duration 5`
+- `--drain-timeout-bg 5`
+- `--batch-soak-duration 2`
 - `--drain-batch-size 50%`
-- `--final-soak-duration 30`
+- `--final-soak-duration 5`
 
 ## 2. Deploy a sample workload onto the blue pool
 
-Apply the included nginx workload manifest:
+Apply the included workload:
 
 ```powershell
 kubectl apply -f .\workload.yaml
@@ -53,19 +57,19 @@ kubectl apply -f .\workload.yaml
 The deployment is configured to:
 
 - Run 4 nginx replicas
-- Schedule only onto nodes in the `userpool` user node pool
-- Enforce one pod per node using hostname-based spread and required pod anti-affinity
+- Schedule only onto nodes labeled with `agentpool=userpool`
+- Keep one pod per node by combining hostname spread constraints with required pod anti-affinity
 
-Verify placement:
+Verify initial placement:
 
 ```powershell
 kubectl get pods -o wide -l app=nginx
 kubectl get nodes -l agentpool=userpool
 ```
 
-## 3. Check what versions the control plane can upgrade to
+## 3. Check upgrade targets for the control plane
 
-The control plane must be upgraded before the node pool. Check the cluster-level upgrade targets first:
+The control plane version must stay equal to or ahead of the node pool version, so check cluster upgrade targets first:
 
 ```powershell
 az aks get-upgrades `
@@ -76,7 +80,7 @@ az aks get-upgrades `
 
 ## 4. Upgrade the control plane first
 
-Replace `1.34` with a version returned by `az aks get-upgrades`.
+Replace `1.34` with a version returned by `az aks get-upgrades`:
 
 ```powershell
 az aks upgrade `
@@ -87,7 +91,7 @@ az aks upgrade `
     --yes
 ```
 
-Confirm the control plane version and wait for the cluster update to complete:
+Confirm the control plane version and wait for the operation to finish:
 
 ```powershell
 az aks show `
@@ -103,9 +107,9 @@ az aks wait `
     --timeout 3600
 ```
 
-## 5. Check what versions the pool can upgrade to
+## 5. Check upgrade targets for the node pool
 
-Use this script block to see valid target versions for the node pool:
+Use the node pool upgrade view to see valid targets for `userpool`:
 
 ```powershell
 az aks nodepool get-upgrades `
@@ -114,9 +118,9 @@ az aks nodepool get-upgrades `
     --nodepool-name userpool
 ```
 
-## 6. Start a blue-green upgrade for the pool
+## 6. Start the blue-green node pool upgrade
 
-Replace `1.34` with a version returned by `az aks nodepool get-upgrades`.
+If the pool is already configured for the blue-green strategy, the minimal command is enough. Replace `1.34` with a version returned by `az aks nodepool get-upgrades`:
 
 ```powershell
 az aks nodepool upgrade `
@@ -127,11 +131,11 @@ az aks nodepool upgrade `
     --yes
 ```
 
-Because `userpool` was created with the blue-green upgrade strategy, this minimal command uses the pool's existing blue-green settings.
+Current AKS documentation also allows you to override blue-green settings on the upgrade command itself. For a pool that was not already configured for blue-green, include `--upgrade-strategy bluegreen`. For a paused blue-green upgrade, you can resume with the same target Kubernetes version and optionally change the blue-green timing settings, but you can't change the upgrade strategy or target Kubernetes version.
 
 ## 7. Watch the upgrade and validate workloads
 
-Use the following commands while AKS drains blue nodes and reschedules pods onto the green pool:
+Use these commands while AKS creates the green pool, drains blue nodes in batches, and reschedules workloads:
 
 ```powershell
 az aks nodepool show `
@@ -151,31 +155,41 @@ kubectl get nodes -o wide
 kubectl get pods -A -o wide
 ```
 
-During the `finalSoakDuration`, validate that:
+During the upgrade, validate that:
 
-- Pods are scheduling correctly on the new pool
+- Pods schedule correctly onto the green pool
 - Application health checks pass
-- PDB-constrained workloads drain cleanly
-- Node labels and taints still match your workload requirements
+- PodDisruptionBudget-constrained workloads drain cleanly
+- Node labels, taints, and annotations still match workload requirements
+- Storage-backed workloads behave as expected after rescheduling
 
-## 8. Resume after a pause or cancellation
+## Blue-Green Timing And Timeout Parameters
 
-If you pause the upgrade, rerun the upgrade command with the same target Kubernetes version. The AKS guidance notes that when resuming a paused blue-green upgrade, you can change blue-green timing settings, but you can't change the upgrade strategy or target Kubernetes version.
+The current AKS documentation distinguishes between blue-green-specific timing controls and general CLI wait controls.
 
-```powershell
-az aks nodepool upgrade `
-    --resource-group rg-aks-bluegreen `
-    --cluster-name aksbluegreen `
-    --nodepool-name userpool `
-    --kubernetes-version 1.33 `
-    --yes
-```
+| Parameter | Where it applies | What it means | Allowed values / defaults | Sample value |
+| --- | --- | --- | --- | --- |
+| `--drain-batch-size` | `az aks nodepool add`, `update`, `upgrade` with blue-green | Number of nodes or percentage of nodes drained per batch. This is not a time-based setting. Percentages are calculated from the total number of blue nodes at the start of the upgrade, and fractional nodes are rounded up. | Non-zero integer or percentage. Default `10%`. | `50%` |
+| `--drain-timeout-bg` | blue-green only | Maximum time, in minutes, to evict pods and gracefully terminate them per node during blue-green drain. AKS honors PodDisruptionBudgets during this time. If the timeout is exceeded, the upgrade fails. | `1` to `1440` minutes. Default `30` minutes. | `5` minutes |
+| `--batch-soak-duration` | blue-green only | Pause time, in minutes, between drain batches so you can observe workloads before the next batch starts. | `0` to `1440` minutes. Default `15` minutes. | `2` minutes |
+| `--final-soak-duration` | blue-green only | Final validation window, in minutes, after all old nodes are drained and before AKS removes the old blue pool. Rollback is only available during this period. | `0` to `10080` minutes. Default `60` minutes. | `5` minutes |
+| `--drain-timeout` | general node drain option on non-blue-green upgrade paths | General pod eviction timeout. The CLI documents this as a time-based setting, and this sample does not use it because blue-green uses `--drain-timeout-bg` instead. | CLI option measured in minutes. | not used |
+| `--node-soak-duration` | rolling and image upgrade flows | Wait time, in minutes, after draining a node and before reimaging and continuing. This is part of the general node pool upgrade surface, not the dedicated blue-green settings used by this sample. | CLI option measured in minutes. | not used |
+| `--interval` | `az aks wait`, `az aks nodepool wait` | Polling interval, in seconds, for the wait command. | Default `30` seconds. | `30` seconds |
+| `--timeout` | `az aks wait`, `az aks nodepool wait` | Maximum wait time, in seconds, for the wait command. | Default `3600` seconds for `az aks nodepool wait`. | `3600` seconds |
 
-If you do want to override the pool settings for a specific run, add the blue-green timing flags back to the upgrade command.
+In this repo's current configuration, the practical effect is:
 
-## 9. Pause or cancel the upgrade
+- AKS drains half of the original blue nodes per batch.
+- Each node gets up to 5 minutes for pod eviction and graceful termination.
+- AKS pauses 2 minutes between batches.
+- After all blue nodes are drained, AKS leaves a 5-minute final soak window before removing the old pool.
 
-If validation fails or you want to stop the rollout during the soak window, abort the active node pool operation:
+With 4 nodes in `userpool` and `--drain-batch-size 50%`, AKS drains 2 nodes per batch.
+
+## 8. Pause or cancel the upgrade
+
+If validation fails or you want to stop the current rollout, abort the running node pool operation:
 
 ```powershell
 az aks nodepool operation-abort `
@@ -184,9 +198,26 @@ az aks nodepool operation-abort `
     --nodepool-name userpool
 ```
 
-## 10. Roll back to the previous pool state
+Current Learn guidance refers to this as pausing or canceling the upgrade. To resume, rerun the upgrade command with the same target Kubernetes version.
 
-Rollback is only available during the final soak period after the upgrade has been canceled.
+## 9. Resume a paused upgrade
+
+Resume by rerunning the upgrade command with the same target Kubernetes version:
+
+```powershell
+az aks nodepool upgrade `
+    --resource-group rg-aks-bluegreen `
+    --cluster-name aksbluegreen `
+    --nodepool-name userpool `
+    --kubernetes-version 1.34 `
+    --yes
+```
+
+If needed, add blue-green timing flags on the resume command to override the pool settings for that run.
+
+## 10. Roll back during the final soak period
+
+Rollback is only available after the upgrade has been canceled and while the final soak period is still active:
 
 ```powershell
 az aks nodepool rollback `
@@ -195,7 +226,7 @@ az aks nodepool rollback `
     --nodepool-name userpool
 ```
 
-You can also inspect rollback candidates with:
+You can inspect rollback candidates with:
 
 ```powershell
 az aks nodepool get-rollback-versions `
@@ -205,19 +236,22 @@ az aks nodepool get-rollback-versions `
     --output table
 ```
 
-## Upgrade Steps
-
-After the `` command is invoked for a 50% batch size on 4 nodes in the pool:
-
-- All 4 nodes marked as `Ready,SchedulingDisabled`
-- 4 new nodes come online as `Ready` with version 1.33
-- 2 nodes are drained, waiting for 5 minutes for batch soak
-- 
+Current CLI documentation states that rollback returns the agent pool to the most recently used configuration and restores both the Kubernetes version and node image version to the previous state.
 
 ## Notes
 
-- The control plane version must always be equal to or greater than the node pool version, so upgrade the control plane first.
-- Blue-green upgrades support Kubernetes version upgrades and node image upgrades.
+- Blue-green upgrades currently support Kubernetes version upgrades and node image upgrades.
+- Current documentation lists both user and system node pools as supported.
+- `maxUnavailable` does not apply to blue-green upgrades because AKS creates a parallel green pool instead of replacing nodes in place.
+- Automated rollback is not supported.
+- Labels, taints, and annotations are replicated to the green pool according to the current documentation.
 - The old blue pool is removed after the final soak period completes successfully.
-- There is no `maxUnavailable` behavior for blue-green upgrades because AKS creates a parallel green pool instead of replacing nodes in place.
-- This sample uses a user node pool. The same upgrade model also supports system pools in preview.
+
+## Links
+
+- Blue-green node pool upgrades in AKS: https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade
+- AKS node pool CLI reference: https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest
+- AKS upgrade cluster guidance: https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster
+- AKS node image upgrades: https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade
+- AKS support policies: https://learn.microsoft.com/en-us/azure/aks/support-policies
+- Azure support FAQ: https://learn.microsoft.com/en-us/azure/aks/faq
