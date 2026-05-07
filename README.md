@@ -7,7 +7,7 @@ The repo contains:
 - `setup.ps1` to create the resource group, AKS cluster, and blue-green-enabled user pool
 - `workload.yaml` to deploy an nginx workload pinned to the `userpool` node pool
 
-Blue-green node pool upgrades are still a preview capability. Current Microsoft Learn guidance calls out the following before you use them:
+Blue-green node pool upgrades are still a preview capability. [Current Microsoft Learn guidance](https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade#prerequisites) calls out the following before you use them:
 
 - Expect temporary double capacity and corresponding cost during the upgrade window.
 - Make sure your subscription has enough quota and that the region has enough available capacity.
@@ -131,7 +131,7 @@ az aks nodepool upgrade `
     --yes
 ```
 
-Current AKS documentation also allows you to override blue-green settings on the upgrade command itself. For a pool that was not already configured for blue-green, include `--upgrade-strategy bluegreen`. For a paused blue-green upgrade, you can resume with the same target Kubernetes version and optionally change the blue-green timing settings, but you can't change the upgrade strategy or target Kubernetes version.
+The [current AKS documentation](https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade#start-a-blue-green-upgrade-for-an-existing-node-pool) also allows you to override blue-green settings on the upgrade command itself. For a pool that was not already configured for blue-green, include `--upgrade-strategy bluegreen`. For a paused blue-green upgrade, you can resume with the same target Kubernetes version and optionally change the blue-green timing settings, but you can't change the upgrade strategy or target Kubernetes version.
 
 ## 7. Watch the upgrade and validate workloads
 
@@ -165,7 +165,7 @@ During the upgrade, validate that:
 
 ## Blue-Green Timing And Timeout Parameters
 
-The current AKS documentation distinguishes between blue-green-specific timing controls and general CLI wait controls.
+The [current AKS documentation for blue-green settings](https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade#customize-blue-green-upgrade-properties) distinguishes between blue-green-specific timing controls and the [general CLI wait controls](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest#az-aks-nodepool-wait).
 
 | Parameter | Where it applies | What it means | Allowed values / defaults | Sample value |
 | --- | --- | --- | --- | --- |
@@ -198,7 +198,7 @@ az aks nodepool operation-abort `
     --nodepool-name userpool
 ```
 
-Current Learn guidance refers to this as pausing or canceling the upgrade. To resume, rerun the upgrade command with the same target Kubernetes version.
+[Current Learn guidance](https://learn.microsoft.com/en-us/azure/aks/blue-green-node-pool-upgrade#pause-or-cancel-a-blue-green-upgrade) refers to this as pausing or canceling the upgrade. To resume, rerun the upgrade command with the same target Kubernetes version.
 
 ## 9. Resume a paused upgrade
 
@@ -236,7 +236,7 @@ az aks nodepool get-rollback-versions `
     --output table
 ```
 
-Current CLI documentation states that rollback returns the agent pool to the most recently used configuration and restores both the Kubernetes version and node image version to the previous state.
+[Current CLI documentation](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest#az-aks-nodepool-rollback) states that rollback returns the agent pool to the most recently used configuration and restores both the Kubernetes version and node image version to the previous state.
 
 ## Notes
 
