@@ -36,7 +36,7 @@ The current script creates:
 - Resource group `rg-aks-bluegreen`
 - AKS cluster `aksbluegreen`
 - User node pool `userpool`
-- Kubernetes version `1.33` for the cluster and user pool
+- Kubernetes version `1.34` for the cluster and user pool
 
 The user pool is created with these blue-green settings from `setup.ps1`:
 
@@ -80,13 +80,13 @@ az aks get-upgrades `
 
 ## 4. Upgrade the control plane first
 
-Replace `1.34` with a version returned by `az aks get-upgrades`:
+Replace `1.35` with a version returned by `az aks get-upgrades`:
 
 ```powershell
 az aks upgrade `
     --resource-group rg-aks-bluegreen `
     --name aksbluegreen `
-    --kubernetes-version 1.34 `
+    --kubernetes-version 1.35 `
     --control-plane-only `
     --yes
 ```
@@ -120,14 +120,14 @@ az aks nodepool get-upgrades `
 
 ## 6. Start the blue-green node pool upgrade
 
-If the pool is already configured for the blue-green strategy, the minimal command is enough. Replace `1.34` with a version returned by `az aks nodepool get-upgrades`:
+If the pool is already configured for the blue-green strategy, the minimal command is enough. Replace `1.35` with a version returned by `az aks nodepool get-upgrades`:
 
 ```powershell
 az aks nodepool upgrade `
     --resource-group rg-aks-bluegreen `
     --cluster-name aksbluegreen `
     --nodepool-name userpool `
-    --kubernetes-version 1.34 `
+    --kubernetes-version 1.35 `
     --yes
 ```
 
@@ -209,7 +209,7 @@ az aks nodepool upgrade `
     --resource-group rg-aks-bluegreen `
     --cluster-name aksbluegreen `
     --nodepool-name userpool `
-    --kubernetes-version 1.34 `
+    --kubernetes-version 1.35 `
     --yes
 ```
 

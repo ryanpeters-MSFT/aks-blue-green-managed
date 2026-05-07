@@ -2,7 +2,7 @@ $group      = "rg-aks-bluegreen"
 $location   = "eastus2"
 $cluster    = "aksbluegreen"
 $nodePool   = "userpool"
-$k8sVersion = "1.33"
+$k8sVersion = "1.34"
 
 # install / update the aks-preview extension
 az extension add -n aks-preview
